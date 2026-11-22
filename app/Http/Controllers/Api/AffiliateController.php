@@ -78,71 +78,128 @@ class AffiliateController extends Controller
     }
 
     /**
-     * Affiliate Login
+     * Affiliate Login (supports phone, email, or username)
      */
     public function login(Request $request): JsonResponse
     {
-        $request->validate([
-            'phone' => 'required|string',
-            'password' => 'required|string',
-        ]);
+        $identifier = trim((string) ($request->input('login') ?? $request->input('phone') ?? $request->input('email') ?? $request->input('username') ?? ''));
+        $password = (string) $request->input('password', '');
 
-        $affiliate = Affiliate::where('phone', trim($request->phone))->first();
-
-        if (! $affiliate || ! Hash::check($request->password, $affiliate->password)) {
+        if ($identifier === '' || $password === '') {
             return response()->json([
                 'success' => false,
-                'message' => 'Invalid phone number or password.',
-            ], 401);
+                'message' => 'Username, email or phone and password are required.',
+            ], 422);
         }
 
-        if ($affiliate->status === 'pending') {
+        // 1. First, check if an Affiliate record matches by phone, email, name, or code
+        $affiliate = Affiliate::where('phone', $identifier)
+            ->orWhere('email', $identifier)
+            ->orWhere('name', $identifier)
+            ->orWhere('code', $identifier)
+            ->first();
+
+        if ($affiliate && Hash::check($password, $affiliate->password)) {
+            // Check affiliate account status
+            if ($affiliate->status === 'pending') {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'pending',
+                    'message' => 'Your application is still under review by our admin. Please check back soon or contact support.',
+                    'affiliate' => [
+                        'id' => $affiliate->id,
+                        'name' => $affiliate->name,
+                        'phone' => $affiliate->phone,
+                        'status' => $affiliate->status,
+                    ],
+                ], 403);
+            }
+
+            if ($affiliate->status === 'rejected') {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'rejected',
+                    'message' => 'Your affiliate application was not approved. '.($affiliate->rejection_reason ? 'Reason: '.$affiliate->rejection_reason : 'Please contact support.'),
+                    'affiliate' => [
+                        'id' => $affiliate->id,
+                        'name' => $affiliate->name,
+                        'status' => $affiliate->status,
+                        'rejection_reason' => $affiliate->rejection_reason,
+                    ],
+                ], 403);
+            }
+
+            if ($affiliate->status === 'suspended') {
+                return response()->json([
+                    'success' => false,
+                    'status' => 'suspended',
+                    'message' => 'Your affiliate account is currently suspended. Please contact admin.',
+                ], 403);
+            }
+
+            // Generate / refresh token
+            $affiliate->api_token = Str::random(60);
+            $affiliate->save();
+
             return response()->json([
-                'success' => false,
-                'status' => 'pending',
-                'message' => 'Your application is still under review by our admin. Please check back soon or contact support.',
-                'affiliate' => [
-                    'id' => $affiliate->id,
-                    'name' => $affiliate->name,
-                    'phone' => $affiliate->phone,
-                    'status' => $affiliate->status,
-                ],
-            ], 403);
+                'success' => true,
+                'status' => 'approved',
+                'token' => $affiliate->api_token,
+                'message' => 'Logged in successfully.',
+                'affiliate' => $this->formatAffiliateProfile($affiliate),
+            ]);
         }
 
-        if ($affiliate->status === 'rejected') {
+        // 2. If not matched on Affiliate, check the User table (admin, manager, customer)
+        $user = User::where('email', $identifier)
+            ->orWhere('phone', $identifier)
+            ->orWhere('name', $identifier)
+            ->first();
+
+        if ($user && Hash::check($password, $user->password)) {
+            // User exists and password is valid! Link or create an active approved affiliate account
+            $phone = $user->phone ?: ('01'.substr(abs(crc32($user->email ?: $user->name)), 0, 9));
+
+            $affiliate = Affiliate::where('phone', $phone)
+                ->orWhere('email', $user->email)
+                ->first();
+
+            if (! $affiliate) {
+                $code = Affiliate::generateUniqueCode($user->name);
+                $affiliate = Affiliate::create([
+                    'name' => $user->name,
+                    'phone' => $phone,
+                    'email' => $user->email,
+                    'password' => $user->password,
+                    'code' => $code,
+                    'status' => 'approved',
+                    'payout_method' => 'bkash',
+                    'payout_account' => $phone,
+                    'approved_at' => now(),
+                ]);
+            } else {
+                if ($affiliate->status !== 'approved') {
+                    $affiliate->status = 'approved';
+                }
+                $affiliate->password = $user->password;
+            }
+
+            $affiliate->api_token = Str::random(60);
+            $affiliate->save();
+
             return response()->json([
-                'success' => false,
-                'status' => 'rejected',
-                'message' => 'Your affiliate application was not approved. '.($affiliate->rejection_reason ? 'Reason: '.$affiliate->rejection_reason : 'Please contact support.'),
-                'affiliate' => [
-                    'id' => $affiliate->id,
-                    'name' => $affiliate->name,
-                    'status' => $affiliate->status,
-                    'rejection_reason' => $affiliate->rejection_reason,
-                ],
-            ], 403);
+                'success' => true,
+                'status' => 'approved',
+                'token' => $affiliate->api_token,
+                'message' => 'Logged in successfully.',
+                'affiliate' => $this->formatAffiliateProfile($affiliate),
+            ]);
         }
-
-        if ($affiliate->status === 'suspended') {
-            return response()->json([
-                'success' => false,
-                'status' => 'suspended',
-                'message' => 'Your affiliate account is currently suspended. Please contact admin.',
-            ], 403);
-        }
-
-        // Generate / refresh token
-        $affiliate->api_token = Str::random(60);
-        $affiliate->save();
 
         return response()->json([
-            'success' => true,
-            'status' => 'approved',
-            'token' => $affiliate->api_token,
-            'message' => 'Logged in successfully.',
-            'affiliate' => $this->formatAffiliateProfile($affiliate),
-        ]);
+            'success' => false,
+            'message' => 'Invalid username, email or password.',
+        ], 401);
     }
 
     /**

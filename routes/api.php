@@ -20,6 +20,11 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
+// User / Customer Authentication (Mobile App)
+Route::post('/auth/login', [\App\Http\Controllers\Api\AuthController::class, 'login']);
+Route::post('/auth/register', [\App\Http\Controllers\Api\AuthController::class, 'register']);
+Route::post('/login', [\App\Http\Controllers\Api\AuthController::class, 'login']);
+
 Route::middleware(['api.auth'])->group(function () {
     // Ping & Universal CLI Action Runner
     Route::get('/ping', [CliController::class, 'execute']);
