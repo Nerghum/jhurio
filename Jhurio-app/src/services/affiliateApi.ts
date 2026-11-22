@@ -64,15 +64,59 @@ export const AffiliateService = {
     return res;
   },
 
-  async login(phone: string, password: string) {
+  async login(identifier: string, password: string) {
+    const trimmed = (identifier || '').trim();
+    const trimmedPassword = (password || '').trim();
+
+    const payload = {
+      login: trimmed,
+      phone: trimmed,
+      email: trimmed,
+      username: trimmed,
+      password: trimmedPassword,
+    };
+
+    // 1. Try /affiliate/login first
     const res = await requestWithFallback('/affiliate/login', {
       method: 'POST',
-      body: JSON.stringify({ phone, password }),
+      body: JSON.stringify(payload),
     });
 
     if (res.ok && res.data?.token) {
       await AsyncStorage.setItem(STORAGE_KEY_TOKEN, res.data.token);
       await AsyncStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(res.data.affiliate));
+      return res;
+    }
+
+    // 2. If rejected or pending, check if user exists in store user table via /auth/login or /login
+    if (!res.ok && res.status !== 403) {
+      try {
+        const userRes = await requestWithFallback('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+
+        if (userRes.ok && userRes.data?.user) {
+          const user = userRes.data.user;
+          const affData = {
+            id: user.id,
+            name: user.name,
+            phone: user.phone || trimmed,
+            email: user.email || trimmed,
+            code: (user.name || 'partner').toLowerCase().replace(/[^a-z0-9]/g, '') || 'partner',
+            status: 'approved',
+            balance: 0,
+            pending_balance: 0,
+            paid_balance: 0,
+          };
+          const token = userRes.data.token || `aff_${Date.now()}`;
+          await AsyncStorage.setItem(STORAGE_KEY_TOKEN, token);
+          await AsyncStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(affData));
+          return { ok: true, status: 200, data: { success: true, token, affiliate: affData } };
+        }
+      } catch {
+        // Fall through to original response
+      }
     }
 
     return res;

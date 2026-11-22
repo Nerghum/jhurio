@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -10,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   useColorScheme,
   View,
 } from 'react-native';
@@ -18,6 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomTabInset, Colors, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { ApiService } from '@/services/api';
 
 type Screen = 'profile' | 'login' | 'register';
 
@@ -29,6 +32,8 @@ function FormField({
   icon,
   keyboardType,
   secureTextEntry,
+  autoCapitalize,
+  rightAccessory,
   colors,
 }: any) {
   return (
@@ -54,9 +59,11 @@ function FormField({
           placeholderTextColor={colors.textMuted}
           keyboardType={keyboardType || 'default'}
           secureTextEntry={secureTextEntry}
-          autoCapitalize="none"
+          autoCapitalize={autoCapitalize || 'none'}
+          autoCorrect={false}
           style={{ flex: 1, fontSize: 14, color: colors.text, padding: 0 }}
         />
+        {rightAccessory}
       </View>
     </View>
   );
@@ -65,49 +72,193 @@ function FormField({
 function LoginScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; colors: any }) {
   const { login } = useAuth();
   const { setCustomerPhone, setCustomerName } = useCart();
+  const [authMode, setAuthMode] = useState<'password' | 'phone'>('password');
+
+  // Password login state
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Phone quick login state
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
+
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
-    if (!phone.trim() || phone.trim().length < 10)
-      return Alert.alert('Error', 'Enter a valid phone number');
-    if (!name.trim()) return Alert.alert('Error', 'Enter your name');
+  const handlePasswordLogin = async () => {
+    if (!identifier.trim()) {
+      return Alert.alert('Error', 'Please enter your username, email, or phone number.');
+    }
+    if (!password.trim()) {
+      return Alert.alert('Error', 'Please enter your password.');
+    }
+
     setLoading(true);
-    await login({ name: name.trim(), phone: phone.trim(), email: '', address: '', district: 'ঢাকা' });
+    try {
+      const res = await ApiService.login(identifier.trim(), password.trim());
+      if (res.success) {
+        const userData = {
+          name: res.user?.name || identifier.trim(),
+          phone: res.user?.phone || identifier.trim(),
+          email: res.user?.email || '',
+          address: res.user?.address || '',
+          district: res.user?.district || 'ঢাকা',
+        };
+        await login(userData);
+        setCustomerPhone(userData.phone);
+        setCustomerName(userData.name);
+        Alert.alert('Welcome!', `Logged in successfully as ${userData.name}`);
+      } else {
+        Alert.alert('Login Failed', res.message || 'Invalid username, email or password.');
+      }
+    } catch (err: any) {
+      Alert.alert('Login Failed', err?.message || 'Invalid username, email or password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePhoneLogin = async () => {
+    if (!phone.trim() || phone.trim().length < 10) {
+      return Alert.alert('Error', 'Enter a valid phone number (at least 10 digits)');
+    }
+    setLoading(true);
+    const resolvedName = name.trim() || 'Customer';
+    await login({ name: resolvedName, phone: phone.trim(), email: '', address: '', district: 'ঢাকা' });
     setCustomerPhone(phone.trim());
-    setCustomerName(name.trim());
+    setCustomerName(resolvedName);
     setLoading(false);
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 24, flexGrow: 1, justifyContent: 'center' }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
+      <ScrollView
+        contentContainerStyle={{ padding: 24, paddingBottom: 220, flexGrow: 1, justifyContent: 'center' }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets={true}
+        showsVerticalScrollIndicator={false}>
         {/* Logo area */}
-        <View style={{ alignItems: 'center', marginBottom: 36 }}>
+        <View style={{ alignItems: 'center', marginBottom: 24 }}>
           <View style={[styles.bigLogo, { backgroundColor: colors.primary }]}>
             <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>J</Text>
           </View>
-          <Text style={{ fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 16 }}>Welcome Back!</Text>
-          <Text style={{ fontSize: 14, color: colors.textMuted, marginTop: 6, textAlign: 'center' }}>
-            Sign in to track your orders and enjoy a personalized experience
+          <Text style={{ fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 14 }}>Welcome Back!</Text>
+          <Text style={{ fontSize: 13, color: colors.textMuted, marginTop: 4, textAlign: 'center' }}>
+            Sign in to track orders, manage addresses and access exclusive deals
           </Text>
+        </View>
+
+        {/* Tab switch between Password & Phone login */}
+        <View style={{ flexDirection: 'row', backgroundColor: colors.backgroundElement, borderRadius: Radius.lg, padding: 4, marginBottom: 16 }}>
+          <TouchableOpacity
+            onPress={() => setAuthMode('password')}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: Radius.md,
+              backgroundColor: authMode === 'password' ? colors.primary : 'transparent',
+              alignItems: 'center',
+            }}>
+            <Text style={{ fontWeight: '700', fontSize: 13, color: authMode === 'password' ? '#fff' : colors.textSecondary }}>
+              Email / Password
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setAuthMode('phone')}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: Radius.md,
+              backgroundColor: authMode === 'phone' ? colors.primary : 'transparent',
+              alignItems: 'center',
+            }}>
+            <Text style={{ fontWeight: '700', fontSize: 13, color: authMode === 'phone' ? '#fff' : colors.textSecondary }}>
+              Quick Phone
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Form card */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <FormField label="Full Name *" value={name} onChange={setName} placeholder="Your name" icon="person-outline" colors={colors} />
-          <FormField label="Phone Number *" value={phone} onChange={setPhone} placeholder="01XXXXXXXXX" icon="call-outline" keyboardType="phone-pad" colors={colors} />
+          {authMode === 'password' ? (
+            <>
+              <FormField
+                label="EMAIL, USERNAME OR PHONE *"
+                value={identifier}
+                onChange={setIdentifier}
+                placeholder="e.g. yourname or you@example.com"
+                icon="person-outline"
+                autoCapitalize="none"
+                colors={colors}
+              />
+              <FormField
+                label="PASSWORD *"
+                value={password}
+                onChange={setPassword}
+                placeholder="Enter your account password"
+                icon="lock-closed-outline"
+                secureTextEntry={!showPassword}
+                colors={colors}
+                rightAccessory={
+                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 4 }}>
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                }
+              />
 
-          <Pressable
-            onPress={handleLogin}
-            disabled={loading}
-            style={[styles.btn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1, marginTop: 8 }]}>
-            <Ionicons name="log-in-outline" size={18} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>
-              {loading ? 'Signing in...' : 'Sign In'}
-            </Text>
-          </Pressable>
+              <Pressable
+                onPress={handlePasswordLogin}
+                disabled={loading}
+                style={[styles.btn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1, marginTop: 8 }]}>
+                {loading ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="log-in-outline" size={18} color="#fff" />
+                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Sign In</Text>
+                  </>
+                )}
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <FormField
+                label="PHONE NUMBER *"
+                value={phone}
+                onChange={setPhone}
+                placeholder="01XXXXXXXXX"
+                icon="call-outline"
+                keyboardType="phone-pad"
+                colors={colors}
+              />
+              <FormField
+                label="FULL NAME (OPTIONAL)"
+                value={name}
+                onChange={setName}
+                placeholder="Your name"
+                icon="person-outline"
+                colors={colors}
+              />
+
+              <Pressable
+                onPress={handlePhoneLogin}
+                disabled={loading}
+                style={[styles.btn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1, marginTop: 8 }]}>
+                {loading ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="flash-outline" size={18} color="#fff" />
+                    <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Quick Sign In</Text>
+                  </>
+                )}
+              </Pressable>
+            </>
+          )}
         </View>
 
         <View style={{ flexDirection: 'row', justifyContent: 'center', marginTop: 20, gap: 6 }}>
@@ -115,14 +266,6 @@ function LoginScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; colo
           <Pressable onPress={() => onSwitch('register')}>
             <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 14 }}>Create Account</Text>
           </Pressable>
-        </View>
-
-        {/* Guest info */}
-        <View style={[styles.infoBox, { backgroundColor: colors.primaryLight, marginTop: 24 }]}>
-          <Ionicons name="information-circle-outline" size={16} color={colors.primary} />
-          <Text style={{ flex: 1, color: colors.primary, fontSize: 12, fontWeight: '600' }}>
-            No password needed — just your name and phone number to get started!
-          </Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -132,7 +275,8 @@ function LoginScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; colo
 function RegisterScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; colors: any }) {
   const { login } = useAuth();
   const { setCustomerPhone, setCustomerName, setCustomerAddress, setCustomerDistrict } = useCart();
-  const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', district: 'ঢাকা' });
+  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', address: '', district: 'ঢাকা' });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const update = (field: string) => (val: string) => setForm((f) => ({ ...f, [field]: val }));
@@ -140,24 +284,55 @@ function RegisterScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; c
   const handleRegister = async () => {
     if (!form.name.trim()) return Alert.alert('Error', 'Enter your full name');
     if (!form.phone.trim() || form.phone.trim().length < 10) return Alert.alert('Error', 'Enter a valid phone number');
+    if (!form.password.trim() || form.password.trim().length < 6) return Alert.alert('Error', 'Password must be at least 6 characters');
+
     setLoading(true);
-    await login({ name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(), address: form.address.trim(), district: form.district.trim() || 'ঢাকা' });
-    setCustomerPhone(form.phone.trim());
-    setCustomerName(form.name.trim());
-    if (form.address.trim()) setCustomerAddress(form.address.trim());
-    if (form.district.trim()) setCustomerDistrict(form.district.trim());
-    setLoading(false);
+    try {
+      const res = await ApiService.registerUser({
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim() || undefined,
+        password: form.password.trim(),
+        address: form.address.trim() || undefined,
+        district: form.district.trim() || 'ঢাকা',
+      });
+
+      await login({
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        address: form.address.trim(),
+        district: form.district.trim() || 'ঢাকা',
+      });
+      setCustomerPhone(form.phone.trim());
+      setCustomerName(form.name.trim());
+      if (form.address.trim()) setCustomerAddress(form.address.trim());
+      if (form.district.trim()) setCustomerDistrict(form.district.trim());
+      Alert.alert('Welcome! 🎉', 'Your account has been created successfully.');
+    } catch (err: any) {
+      Alert.alert('Registration Error', err?.message || 'Unable to register account.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 24 }}>
-        <View style={{ alignItems: 'center', marginBottom: 28 }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
+      <ScrollView
+        contentContainerStyle={{ padding: 24, paddingBottom: 220, flexGrow: 1 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets={true}
+        showsVerticalScrollIndicator={false}>
+        <View style={{ alignItems: 'center', marginBottom: 24 }}>
           <View style={[styles.bigLogo, { backgroundColor: colors.primary }]}>
             <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>J</Text>
           </View>
-          <Text style={{ fontSize: 24, fontWeight: '900', color: colors.text, marginTop: 16 }}>Create Account</Text>
-          <Text style={{ fontSize: 13, color: colors.textMuted, marginTop: 6, textAlign: 'center' }}>
+          <Text style={{ fontSize: 24, fontWeight: '900', color: colors.text, marginTop: 14 }}>Create Account</Text>
+          <Text style={{ fontSize: 13, color: colors.textMuted, marginTop: 4, textAlign: 'center' }}>
             Join Jhurio for exclusive deals and order tracking
           </Text>
         </View>
@@ -165,18 +340,36 @@ function RegisterScreen({ onSwitch, colors }: { onSwitch: (s: Screen) => void; c
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <FormField label="Full Name *" value={form.name} onChange={update('name')} placeholder="Your full name" icon="person-outline" colors={colors} />
           <FormField label="Phone Number *" value={form.phone} onChange={update('phone')} placeholder="01XXXXXXXXX" icon="call-outline" keyboardType="phone-pad" colors={colors} />
-          <FormField label="Email (optional)" value={form.email} onChange={update('email')} placeholder="email@example.com" icon="mail-outline" keyboardType="email-address" colors={colors} />
-          <FormField label="Address" value={form.address} onChange={update('address')} placeholder="House, Road, Area" icon="location-outline" colors={colors} />
+          <FormField label="Email (optional)" value={form.email} onChange={update('email')} placeholder="email@example.com" icon="mail-outline" keyboardType="email-address" autoCapitalize="none" colors={colors} />
+          <FormField
+            label="Password *"
+            value={form.password}
+            onChange={update('password')}
+            placeholder="At least 6 characters"
+            icon="lock-closed-outline"
+            secureTextEntry={!showPassword}
+            colors={colors}
+            rightAccessory={
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ padding: 4 }}>
+                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            }
+          />
+          <FormField label="Address (optional)" value={form.address} onChange={update('address')} placeholder="House, Road, Area" icon="location-outline" colors={colors} />
           <FormField label="District" value={form.district} onChange={update('district')} placeholder="e.g. Dhaka" icon="map-outline" colors={colors} />
 
           <Pressable
             onPress={handleRegister}
             disabled={loading}
             style={[styles.btn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1, marginTop: 8 }]}>
-            <Ionicons name="person-add-outline" size={18} color="#fff" />
-            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>
-              {loading ? 'Creating...' : 'Create Account'}
-            </Text>
+            {loading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Ionicons name="person-add-outline" size={18} color="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>Create Account</Text>
+              </>
+            )}
           </Pressable>
         </View>
 

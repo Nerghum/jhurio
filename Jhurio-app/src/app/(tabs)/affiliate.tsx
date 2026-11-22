@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   RefreshControl,
@@ -91,6 +92,7 @@ export default function AffiliateScreen() {
   // Login Form
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // Dashboard state
   const [dashboardTab, setDashboardTab] = useState<'links' | 'referrals' | 'payouts'>('links');
@@ -212,7 +214,7 @@ export default function AffiliateScreen() {
   // Submit Login
   const handleLogin = async () => {
     if (!loginPhone.trim() || !loginPassword.trim()) {
-      Alert.alert('Required Fields', 'Please enter your phone number and password.');
+      Alert.alert('Required Fields', 'Please enter your phone number, email or username and password.');
       return;
     }
 
@@ -227,7 +229,7 @@ export default function AffiliateScreen() {
         setIsPendingReview(true);
         setPendingNotice(res.data.message);
       } else {
-        Alert.alert('Login Failed', res.data?.message || 'Invalid credentials.');
+        Alert.alert('Login Failed', res.data?.message || 'Invalid username, email or password.');
       }
     } catch (err: any) {
       Alert.alert('Connection Error', err?.message || 'Unable to log in.');
@@ -406,10 +408,17 @@ export default function AffiliateScreen() {
   if (!affiliate) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}>
+          <ScrollView
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: 220 }]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets={true}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}>
           
           {/* Hero Header */}
           <View style={[styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -604,14 +613,16 @@ export default function AffiliateScreen() {
               </Text>
 
               <View style={styles.inputGroup}>
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>REGISTERED PHONE *</Text>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>PHONE, EMAIL OR USERNAME *</Text>
                 <View style={[styles.inputContainer, { backgroundColor: isDark ? '#1F2937' : '#F9FAFB', borderColor: colors.border }]}>
-                  <Ionicons name="call-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
+                  <Ionicons name="person-circle-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                   <TextInput
                     style={[styles.textInput, { color: colors.text }]}
-                    placeholder="01XXXXXXXXX"
+                    placeholder="01XXXXXXXXX or email or username"
                     placeholderTextColor="#9CA3AF"
-                    keyboardType="phone-pad"
+                    keyboardType="default"
+                    autoCapitalize="none"
+                    autoCorrect={false}
                     value={loginPhone}
                     onChangeText={setLoginPhone}
                   />
@@ -623,13 +634,16 @@ export default function AffiliateScreen() {
                 <View style={[styles.inputContainer, { backgroundColor: isDark ? '#1F2937' : '#F9FAFB', borderColor: colors.border }]}>
                   <Ionicons name="lock-closed-outline" size={18} color={colors.textSecondary} style={styles.inputIcon} />
                   <TextInput
-                    style={[styles.textInput, { color: colors.text }]}
+                    style={[styles.textInput, { color: colors.text, flex: 1 }]}
                     placeholder="Your password"
                     placeholderTextColor="#9CA3AF"
-                    secureTextEntry
+                    secureTextEntry={!showLoginPassword}
                     value={loginPassword}
                     onChangeText={setLoginPassword}
                   />
+                  <TouchableOpacity onPress={() => setShowLoginPassword(!showLoginPassword)} style={{ padding: 4 }}>
+                    <Ionicons name={showLoginPassword ? "eye-off-outline" : "eye-outline"} size={20} color={colors.textSecondary} />
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -649,9 +663,10 @@ export default function AffiliateScreen() {
             </View>
           )}
         </ScrollView>
-      </SafeAreaView>
-    );
-  }
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
 
   // =========================================================================
   // VIEW: APPROVED AFFILIATE PORTAL (DASHBOARD)

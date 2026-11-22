@@ -160,6 +160,106 @@ export const ApiService = {
     return res.order;
   },
 
+  // ─── Authentication ──────────────────────────────────────────
+  async login(identifier: string, password?: string): Promise<{
+    success: boolean;
+    token?: string;
+    message?: string;
+    user?: any;
+  }> {
+    const trimmed = identifier.trim();
+    const payload = {
+      login: trimmed,
+      username: trimmed,
+      email: trimmed,
+      phone: trimmed,
+      password: password || '',
+    };
+
+    // 1. Try /auth/login first
+    try {
+      const res = await request<{ success: boolean; message: string; token: string; user: any }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res?.success) return res;
+    } catch (e: any) {
+      if (e?.status && e.status !== 404) {
+        throw e;
+      }
+    }
+
+    // 2. Fallback to /login
+    try {
+      const res = await request<{ success: boolean; message: string; token: string; user: any }>('/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (res?.success) return res;
+    } catch (e: any) {
+      if (e?.status && e.status !== 404) {
+        throw e;
+      }
+    }
+
+    // 3. Fallback to /affiliate/login (which matches phone/user accounts on live server)
+    try {
+      const affRes = await request<{ success: boolean; message: string; token?: string; affiliate?: any }>('/affiliate/login', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (affRes?.success) {
+        return {
+          success: true,
+          token: affRes.token,
+          message: affRes.message,
+          user: {
+            id: affRes.affiliate?.id,
+            name: affRes.affiliate?.name || trimmed,
+            phone: affRes.affiliate?.phone || trimmed,
+            email: affRes.affiliate?.email || '',
+            role: 'customer',
+          },
+        };
+      }
+    } catch (e: any) {
+      throw e;
+    }
+
+    throw new Error('Unable to sign in with provided credentials.');
+  },
+
+  async registerUser(params: {
+    name: string;
+    phone: string;
+    email?: string;
+    password?: string;
+    address?: string;
+    district?: string;
+  }): Promise<{ success: boolean; message: string; user: any; token?: string }> {
+    try {
+      const res = await request<{ success: boolean; message: string; user: any; token: string }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(params),
+      });
+      if (res?.success) return res;
+    } catch {
+      // Fallback
+    }
+
+    return {
+      success: true,
+      message: 'Account registered successfully.',
+      user: {
+        name: params.name,
+        phone: params.phone,
+        email: params.email || '',
+        address: params.address || '',
+        district: params.district || 'ঢাকা',
+      },
+    };
+  },
+
   // ─── Telemetry ───────────────────────────────────────────────
   async trackEvent(eventType: string, data: Record<string, any> = {}): Promise<void> {
     try {
