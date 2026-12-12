@@ -77,11 +77,45 @@
                              :class="zoom ? 'scale-[1.85]' : 'scale-100'">
                         
                         @if($product->video_url)
-                        <a href="{{ $product->video_url }}" target="_blank" @click.stop @mouseenter.stop="zoom = false" class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur text-gray-900 dark:text-white p-2 sm:p-2.5 rounded-xl shadow-lg hover:scale-110 transition-transform z-10" title="Watch Product Video">
-                            <i data-lucide="play" class="w-4 h-4 sm:w-5 sm:h-5 fill-current"></i>
-                        </a>
+                            @php $isDirectVideo = \Illuminate\Support\Str::endsWith(strtolower(parse_url($product->video_url, PHP_URL_PATH) ?? ''), ['.mp4', '.webm', '.mov']); @endphp
+                            @if($isDirectVideo)
+                                <button type="button"
+                                        @click.stop="zoom = false; videoModalOpen = true; $nextTick(() => { if ($refs.promoVideo) { $refs.promoVideo.currentTime = 0; $refs.promoVideo.play(); } })"
+                                        @mouseenter.stop="zoom = false"
+                                        class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur text-gray-900 dark:text-white p-2 sm:p-2.5 rounded-xl shadow-lg hover:scale-110 transition-transform z-10"
+                                        title="Watch Product Video">
+                                    <i data-lucide="play" class="w-4 h-4 sm:w-5 sm:h-5 fill-current"></i>
+                                </button>
+                            @else
+                                <a href="{{ $product->video_url }}" target="_blank" @click.stop @mouseenter.stop="zoom = false" class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur text-gray-900 dark:text-white p-2 sm:p-2.5 rounded-xl shadow-lg hover:scale-110 transition-transform z-10" title="Watch Product Video">
+                                    <i data-lucide="play" class="w-4 h-4 sm:w-5 sm:h-5 fill-current"></i>
+                                </a>
+                            @endif
                         @endif
                     </div>
+
+                    @if($product->video_url && \Illuminate\Support\Str::endsWith(strtolower(parse_url($product->video_url, PHP_URL_PATH) ?? ''), ['.mp4', '.webm', '.mov']))
+                    <!-- Inline MP4 Video Modal -->
+                    <div x-show="videoModalOpen"
+                         x-cloak
+                         x-transition.opacity
+                         @click.self="videoModalOpen = false; if ($refs.promoVideo) $refs.promoVideo.pause()"
+                         @keydown.escape.window="if (videoModalOpen) { videoModalOpen = false; if ($refs.promoVideo) $refs.promoVideo.pause(); }"
+                         class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                        <div class="relative w-full max-w-lg bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+                            <button type="button"
+                                    @click="videoModalOpen = false; if ($refs.promoVideo) $refs.promoVideo.pause()"
+                                    class="absolute top-3 right-3 z-20 bg-black/60 hover:bg-black text-white rounded-full p-2 transition">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                            <video x-ref="promoVideo"
+                                   src="{{ $product->video_url }}"
+                                   controls
+                                   playsinline
+                                   class="w-full max-h-[80vh] bg-black"></video>
+                        </div>
+                    </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -830,6 +864,7 @@
             bundleItemSelections: [],
             accordion: 'description',
             zoom: false,
+            videoModalOpen: false,
 
             get baseUnitEffectivePrice() {
                 return (this.activeVariation && this.activeVariation.price) 
