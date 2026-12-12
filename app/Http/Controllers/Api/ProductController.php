@@ -520,13 +520,12 @@ class ProductController extends Controller
                         'file_size' => strlen($imageContent),
                     ]);
 
-                    // Set first image as thumbnail if not set
+                    // Set first image as thumbnail if not set; attach remaining images to gallery
                     if ($index === 0 && ! $product->thumbnail_media_id) {
                         $product->update(['thumbnail_media_id' => $media->id]);
+                    } else {
+                        $product->gallery()->attach($media->id, ['sort_order' => ++$sortOrder]);
                     }
-
-                    // Attach to gallery
-                    $product->gallery()->attach($media->id, ['sort_order' => ++$sortOrder]);
                 }
             } catch (\Exception $e) {
                 Log::error('Failed to download image for product API: '.$imageUrl.' - '.$e->getMessage());

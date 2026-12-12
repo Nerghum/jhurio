@@ -62,17 +62,22 @@
                     </div>
                     
                     <!-- Main Large Image -->
-                    <div class="flex-1 min-w-0 h-full max-h-full relative bg-gray-50 dark:bg-gray-800/80 rounded-xl sm:rounded-2xl border border-gray-100 dark:border-gray-700/60 overflow-hidden flex items-center justify-center group">
-                        <img :src="activeImage" 
+                    <div x-ref="imageContainer"
+                         @mouseenter="if (window.matchMedia('(hover: hover)').matches) zoom = true"
+                         @mouseleave="zoom = false; if ($refs.mainImg) $refs.mainImg.style.transformOrigin = 'center center'"
+                         @mousemove="zoomImage($event)"
+                         @click="zoom = !zoom; if (!zoom && $refs.mainImg) $refs.mainImg.style.transformOrigin = 'center center'"
+                         class="flex-1 min-w-0 h-full max-h-full relative bg-gray-50 dark:bg-gray-800/80 rounded-xl sm:rounded-2xl border border-gray-100 dark:border-gray-700/60 overflow-hidden flex items-center justify-center group"
+                         :class="zoom ? 'cursor-zoom-out' : 'cursor-zoom-in'">
+                        <img x-ref="mainImg"
+                             :src="activeImage" 
                              src="{{ $product->thumbnail?->url ?? $product->image_url ?? '' }}"
                              alt="{{ $product->name }}" 
-                             class="w-full h-full object-contain p-2 sm:p-3 transition-transform duration-500" 
-                             :class="{'scale-150 cursor-zoom-in': zoom}" 
-                             @click="zoom = !zoom" 
-                             @mousemove="zoomImage(event)">
+                             class="w-full h-full object-contain p-2 sm:p-3 transition-transform duration-150 ease-out select-none pointer-events-none" 
+                             :class="zoom ? 'scale-[1.85]' : 'scale-100'">
                         
                         @if($product->video_url)
-                        <a href="{{ $product->video_url }}" target="_blank" class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur text-gray-900 dark:text-white p-2 sm:p-2.5 rounded-xl shadow-lg hover:scale-110 transition-transform z-10" title="Watch Product Video">
+                        <a href="{{ $product->video_url }}" target="_blank" @click.stop @mouseenter.stop="zoom = false" class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur text-gray-900 dark:text-white p-2 sm:p-2.5 rounded-xl shadow-lg hover:scale-110 transition-transform z-10" title="Watch Product Video">
                             <i data-lucide="play" class="w-4 h-4 sm:w-5 sm:h-5 fill-current"></i>
                         </a>
                         @endif
@@ -840,7 +845,9 @@
                 
                 if (this.product.gallery) {
                     this.product.gallery.forEach(img => {
-                        this.images.push(img.url);
+                        if (img.url && !this.images.includes(img.url)) {
+                            this.images.push(img.url);
+                        }
                     });
                 }
                 
@@ -1131,12 +1138,11 @@
             },
 
             zoomImage(e) {
-                if(!this.zoom) return;
-                const image = e.target;
-                const { left, top, width, height } = image.getBoundingClientRect();
-                const x = (e.clientX - left) / width * 100;
-                const y = (e.clientY - top) / height * 100;
-                image.style.transformOrigin = `${x}% ${y}%`;
+                if (!this.zoom || !this.$refs.imageContainer || !this.$refs.mainImg) return;
+                const { left, top, width, height } = this.$refs.imageContainer.getBoundingClientRect();
+                const x = Math.max(0, Math.min(100, ((e.clientX - left) / width) * 100));
+                const y = Math.max(0, Math.min(100, ((e.clientY - top) / height) * 100));
+                this.$refs.mainImg.style.transformOrigin = `${x}% ${y}%`;
             }
         }));
     });
