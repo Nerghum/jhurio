@@ -40,8 +40,9 @@
                     @forelse($products as $product)
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                         <td class="px-6 py-4 flex items-center space-x-3">
-                            @if($product->image)
-                                <img src="{{ asset('storage/' . $product->image) }}" class="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-600">
+                            @php $thumbUrl = $product->thumbnail?->url ?? ($product->image ? asset('storage/' . $product->image) : null); @endphp
+                            @if($thumbUrl)
+                                <img src="{{ $thumbUrl }}" class="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-600">
                             @else
                                 <div class="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center border border-gray-200 dark:border-gray-600">
                                     <i data-lucide="image" class="w-4 h-4 text-gray-400"></i>

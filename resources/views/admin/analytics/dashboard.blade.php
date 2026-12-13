@@ -67,6 +67,53 @@
         </div>
     </div>
 
+    <!-- Visitor Counter Strip (Daily / Weekly / Monthly / All-Time) -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-emerald-200/70 dark:border-emerald-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Daily Visitors (Today)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1" x-text="data.today_visitors">0</h4>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5"><span x-text="data.today_pageviews">0</span> pageviews</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <i data-lucide="calendar-days" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-blue-200/70 dark:border-blue-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Weekly Visitors (7 Days)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1" x-text="data.weekly_visitors">0</h4>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5"><span x-text="data.weekly_pageviews">0</span> pageviews</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                <i data-lucide="calendar-range" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-purple-200/70 dark:border-purple-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">Monthly Visitors (30 Days)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1" x-text="data.monthly_visitors">0</h4>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5"><span x-text="data.monthly_pageviews">0</span> pageviews</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                <i data-lucide="calendar" class="w-5 h-5"></i>
+            </div>
+        </div>
+
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-200 dark:border-gray-700 flex items-center justify-between">
+            <div>
+                <p class="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">All-Time Visitors</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1" x-text="data.all_time_visitors">0</h4>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Unique tracked devices</p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center">
+                <i data-lucide="users" class="w-5 h-5"></i>
+            </div>
+        </div>
+    </div>
+
     <!-- Quick Stats Summary Banner -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm border border-gray-200 dark:border-gray-700">
@@ -508,6 +555,81 @@
 
     </div>
 
+    <!-- Most Viewed Products & Visitors by Location (30 Days) -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Most Viewed Products -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/60 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="flame" class="w-4 h-4 text-orange-500"></i>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200">Most Viewed Products (30 Days)</h3>
+                </div>
+                <a href="{{ route('admin.analytics.products') }}" class="text-xs font-semibold text-primary hover:underline">Full Report</a>
+            </div>
+            <div class="divide-y divide-gray-100 dark:divide-gray-700">
+                <template x-for="(prod, idx) in (data.top_products || [])" :key="prod.id">
+                    <div class="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-5 text-xs font-bold text-gray-400" x-text="'#' + (idx + 1)"></span>
+                            <template x-if="prod.thumbnail">
+                                <img :src="prod.thumbnail" class="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-600 shrink-0">
+                            </template>
+                            <div class="min-w-0">
+                                <a :href="'/product/' + prod.slug" target="_blank" class="text-sm font-semibold text-gray-900 dark:text-white hover:text-primary truncate block" x-text="prod.name"></a>
+                                <div class="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-2 mt-0.5">
+                                    <span>৳<span x-text="prod.price"></span></span>
+                                    <span>·</span>
+                                    <span><span x-text="prod.cart"></span> cart</span>
+                                    <span>·</span>
+                                    <span class="text-emerald-600 dark:text-emerald-400 font-medium"><span x-text="prod.purchases"></span> orders</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                                <i data-lucide="eye" class="w-3 h-3"></i>
+                                <span x-text="prod.views">0</span>
+                            </span>
+                        </div>
+                    </div>
+                </template>
+                <div x-show="!data.top_products || data.top_products.length === 0" class="py-10 text-center text-xs text-gray-400">
+                    No product views tracked yet.
+                </div>
+            </div>
+        </div>
+
+        <!-- Visitors by Location -->
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/60 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="map-pin" class="w-4 h-4 text-emerald-500"></i>
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200">Visitors by Location (30 Days)</h3>
+                </div>
+                <a href="{{ route('admin.analytics.geography') }}" class="text-xs font-semibold text-primary hover:underline">View Map</a>
+            </div>
+            <div class="p-5 space-y-3.5">
+                <template x-for="loc in (data.visitors_by_location || [])" :key="loc.country + '-' + loc.city">
+                    <div>
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                                <span class="text-base" x-text="loc.flag"></span>
+                                <span x-text="loc.city + ', ' + loc.country"></span>
+                            </span>
+                            <span class="font-bold text-gray-900 dark:text-white" x-text="loc.total + ' visitors'"></span>
+                        </div>
+                        <div class="w-full h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                            <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" :style="'width: ' + loc.percent + '%'"></div>
+                        </div>
+                    </div>
+                </template>
+                <div x-show="!data.visitors_by_location || data.visitors_by_location.length === 0" class="py-10 text-center text-xs text-gray-400">
+                    No location data tracked yet.
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Ecommerce Funnel Overview Cards -->
     <div class="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
         <h3 class="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-4">Today's Conversion Funnel</h3>
@@ -680,14 +802,21 @@
                 live_visitors: [],
                 recent_visitors: [],
                 today_visitors: 0,
+                weekly_visitors: 0,
+                monthly_visitors: 0,
+                all_time_visitors: 0,
                 today_new: 0,
                 today_returning: 0,
                 today_sessions: 0,
                 today_pageviews: 0,
+                weekly_pageviews: 0,
+                monthly_pageviews: 0,
                 today_product_views: 0,
                 today_add_cart: 0,
                 today_checkout: 0,
                 today_purchases: 0,
+                top_products: [],
+                visitors_by_location: [],
                 feed: []
             },
             activeTab: 'live',

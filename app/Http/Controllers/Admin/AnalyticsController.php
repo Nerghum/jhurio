@@ -25,13 +25,22 @@ class AnalyticsController extends Controller
         // 1. Live Online Users (active in the last 5 minutes)
         $liveUsersCount = TrackingVisitor::where('last_seen_at', '>=', $now->copy()->subMinutes(5))->count();
 
-        // 2. Today's metrics
+        // 2. Today's, Weekly, Monthly & All-Time Visitor Counters
+        $weekStart = now()->subDays(7)->startOfDay();
+        $monthStart = now()->subDays(30)->startOfDay();
+
         $todayVisitors = TrackingVisitor::where('last_seen_at', '>=', $today)->count();
+        $weeklyVisitors = TrackingVisitor::where('last_seen_at', '>=', $weekStart)->count();
+        $monthlyVisitors = TrackingVisitor::where('last_seen_at', '>=', $monthStart)->count();
+        $allTimeVisitors = TrackingVisitor::count();
+
         $todayNewVisitors = TrackingVisitor::where('first_seen_at', '>=', $today)->count();
         $todayReturning = max(0, $todayVisitors - $todayNewVisitors);
 
         $todaySessions = TrackingSession::where('started_at', '>=', $today)->count();
         $todayPageViews = TrackingEvent::where('created_at', '>=', $today)->where('event_type', 'page_view')->count();
+        $weeklyPageViews = TrackingEvent::where('created_at', '>=', $weekStart)->where('event_type', 'page_view')->count();
+        $monthlyPageViews = TrackingEvent::where('created_at', '>=', $monthStart)->where('event_type', 'page_view')->count();
         $todayProductViews = TrackingEvent::where('created_at', '>=', $today)->where('event_type', 'product_view')->count();
         $todayAddCart = TrackingEvent::where('created_at', '>=', $today)->where('event_type', 'add_to_cart')->count();
         $todayCheckout = TrackingEvent::where('created_at', '>=', $today)->where('event_type', 'checkout_start')->count();
@@ -212,19 +221,90 @@ class AnalyticsController extends Controller
                 ];
             });
 
+        // 6. Most Viewed Products (Last 30 Days)
+        $productEventRows = TrackingEvent::where('created_at', '>=', $monthStart)
+            ->whereNotNull('product_id')
+            ->whereIn('event_type', ['product_view', 'add_to_cart', 'purchase'])
+            ->select('product_id', 'event_type')
+            ->selectRaw('count(*) as total')
+            ->groupBy('product_id', 'event_type')
+            ->get();
+
+        $prodStats = [];
+        foreach ($productEventRows as $row) {
+            $pid = $row->product_id;
+            if (! isset($prodStats[$pid])) {
+                $prodStats[$pid] = ['views' => 0, 'cart' => 0, 'purchases' => 0];
+            }
+            if ($row->event_type === 'product_view') {
+                $prodStats[$pid]['views'] += (int) $row->total;
+            } elseif ($row->event_type === 'add_to_cart') {
+                $prodStats[$pid]['cart'] += (int) $row->total;
+            } elseif ($row->event_type === 'purchase') {
+                $prodStats[$pid]['purchases'] += (int) $row->total;
+            }
+        }
+
+        $topProducts = Product::with('thumbnail')
+            ->whereIn('id', array_keys($prodStats))
+            ->get()
+            ->map(function ($product) use ($prodStats) {
+                $s = $prodStats[$product->id];
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'slug' => $product->slug,
+                    'price' => (float) $product->price,
+                    'thumbnail' => $product->thumbnail?->url ?? $product->image_url,
+                    'views' => $s['views'],
+                    'cart' => $s['cart'],
+                    'purchases' => $s['purchases'],
+                ];
+            })
+            ->sortByDesc('views')
+            ->take(8)
+            ->values();
+
+        // 7. Visitors by Location (Last 30 Days)
+        $locationRows = TrackingVisitor::where('last_seen_at', '>=', $monthStart)
+            ->selectRaw("COALESCE(NULLIF(country, ''), 'Unknown') as country, COALESCE(NULLIF(city, ''), 'Unknown City') as city, count(*) as total")
+            ->groupBy('country', 'city')
+            ->orderByDesc('total')
+            ->limit(10)
+            ->get();
+
+        $maxLocationCount = max(1, (int) ($locationRows->first()->total ?? 1));
+        $visitorsByLocation = $locationRows->map(function ($row) use ($maxLocationCount) {
+            return [
+                'country' => $row->country,
+                'city' => $row->city,
+                'flag' => GeoIpService::getFlag(null, $row->country),
+                'total' => (int) $row->total,
+                'percent' => round(((int) $row->total / $maxLocationCount) * 100),
+            ];
+        })->values();
+
         return response()->json([
             'live_users' => $liveUsersCount,
             'live_visitors' => $liveVisitors->map($formatVisitor)->values(),
             'recent_visitors' => $recentVisitors->map($formatVisitor)->values(),
             'today_visitors' => $todayVisitors,
+            'weekly_visitors' => $weeklyVisitors,
+            'monthly_visitors' => $monthlyVisitors,
+            'all_time_visitors' => $allTimeVisitors,
             'today_new' => $todayNewVisitors,
             'today_returning' => $todayReturning,
             'today_sessions' => $todaySessions,
             'today_pageviews' => $todayPageViews,
+            'weekly_pageviews' => $weeklyPageViews,
+            'monthly_pageviews' => $monthlyPageViews,
             'today_product_views' => $todayProductViews,
             'today_add_cart' => $todayAddCart,
             'today_checkout' => $todayCheckout,
             'today_purchases' => $todayPurchases,
+            'top_products' => $topProducts,
+            'visitors_by_location' => $visitorsByLocation,
             'feed' => $recentEvents,
         ]);
     }
@@ -288,6 +368,48 @@ class AnalyticsController extends Controller
             ->limit(8)
             ->get();
 
+        // Daily / Weekly / Monthly Visitor Counters
+        $dailyVisitors = TrackingVisitor::where('last_seen_at', '>=', now()->startOfDay())->count();
+        $weeklyVisitors = TrackingVisitor::where('last_seen_at', '>=', now()->subDays(7)->startOfDay())->count();
+        $monthlyVisitors = TrackingVisitor::where('last_seen_at', '>=', now()->subDays(30)->startOfDay())->count();
+
+        // Most Viewed Products
+        $mostViewedStats = TrackingEvent::whereBetween('created_at', [$startDate, $endDate])
+            ->whereNotNull('product_id')
+            ->where('event_type', 'product_view')
+            ->select('product_id')
+            ->selectRaw('count(*) as views')
+            ->groupBy('product_id')
+            ->orderByDesc('views')
+            ->limit(8)
+            ->get()
+            ->keyBy('product_id');
+
+        $mostViewedProducts = Product::with('thumbnail')
+            ->whereIn('id', $mostViewedStats->keys())
+            ->get()
+            ->map(function ($product) use ($mostViewedStats) {
+                $product->analytics_views = (int) ($mostViewedStats[$product->id]->views ?? 0);
+
+                return $product;
+            })
+            ->sortByDesc('analytics_views')
+            ->values();
+
+        // Visitors by Location
+        $visitorsByLocation = TrackingVisitor::whereBetween('last_seen_at', [$startDate, $endDate])
+            ->selectRaw("COALESCE(NULLIF(country, ''), 'Unknown') as country, COALESCE(NULLIF(city, ''), 'Unknown City') as city, count(*) as total")
+            ->groupBy('country', 'city')
+            ->orderByDesc('total')
+            ->limit(10)
+            ->get();
+
+        // Recent Visitor IPs
+        $recentVisitorIps = TrackingVisitor::whereBetween('last_seen_at', [$startDate, $endDate])
+            ->orderByDesc('last_seen_at')
+            ->limit(15)
+            ->get();
+
         // Device Breakdown
         $devices = TrackingVisitor::whereBetween('first_seen_at', [$startDate, $endDate])
             ->select('device')
@@ -298,6 +420,8 @@ class AnalyticsController extends Controller
 
         return view('admin.analytics.overview', compact(
             'days', 'totalVisitors', 'totalSessions', 'totalPageviews', 'totalPurchases',
+            'dailyVisitors', 'weeklyVisitors', 'monthlyVisitors',
+            'mostViewedProducts', 'visitorsByLocation', 'recentVisitorIps',
             'chartDates', 'pageviewData', 'visitorData', 'topPages', 'devices'
         ));
     }

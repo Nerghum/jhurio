@@ -19,6 +19,31 @@
         </form>
     </div>
 
+    <!-- Daily / Weekly / Monthly Visitor Counters -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-2">
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-emerald-200/70 dark:border-emerald-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Daily Visitors (Today)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">{{ number_format($dailyVisitors) }}</h4>
+            </div>
+            <i data-lucide="calendar-days" class="w-6 h-6 text-emerald-500"></i>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-blue-200/70 dark:border-blue-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">Weekly Visitors (7 Days)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">{{ number_format($weeklyVisitors) }}</h4>
+            </div>
+            <i data-lucide="calendar-range" class="w-6 h-6 text-blue-500"></i>
+        </div>
+        <div class="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-purple-200/70 dark:border-purple-800/40 flex items-center justify-between">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Monthly Visitors (30 Days)</p>
+                <h4 class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">{{ number_format($monthlyVisitors) }}</h4>
+            </div>
+            <i data-lucide="calendar" class="w-6 h-6 text-purple-500"></i>
+        </div>
+    </div>
+
     <!-- Aggregate Metric Cards -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div class="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-gray-700">
@@ -102,6 +127,106 @@
                     <p class="text-gray-500">No device data available.</p>
                 @endif
             </div>
+        </div>
+    </div>
+
+    <!-- Most Viewed Products & Visitors by Location -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+        <!-- Most Viewed Products -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex justify-between items-center">
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Most Viewed Products</h3>
+                <a href="{{ route('admin.analytics.products', ['days' => $days]) }}" class="text-xs text-primary font-semibold hover:underline">View All</a>
+            </div>
+            <table class="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                <thead class="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                    <tr>
+                        <th class="px-6 py-3 font-medium">Product</th>
+                        <th class="px-6 py-3 font-medium text-right">Views</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                    @forelse($mostViewedProducts as $prod)
+                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                        <td class="px-6 py-3 flex items-center gap-3">
+                            @if($prod->thumbnail?->url)
+                                <img src="{{ $prod->thumbnail->url }}" class="w-8 h-8 rounded-lg object-cover border border-gray-200 dark:border-gray-600">
+                            @endif
+                            <a href="{{ route('product.show', $prod->slug) }}" target="_blank" class="font-medium text-gray-900 dark:text-white hover:text-primary line-clamp-1">{{ $prod->name }}</a>
+                        </td>
+                        <td class="px-6 py-3 text-right font-bold text-blue-600 dark:text-blue-400">{{ number_format($prod->analytics_views) }}</td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="2" class="px-6 py-4 text-center text-gray-500">No product views recorded yet.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Visitors by Location -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex justify-between items-center">
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Visitors by Location</h3>
+                <a href="{{ route('admin.analytics.geography', ['days' => $days]) }}" class="text-xs text-primary font-semibold hover:underline">Full Map</a>
+            </div>
+            <table class="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                <thead class="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                    <tr>
+                        <th class="px-6 py-3 font-medium">City / Country</th>
+                        <th class="px-6 py-3 font-medium text-right">Visitors</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                    @forelse($visitorsByLocation as $loc)
+                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                        <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">
+                            {{ \App\Services\GeoIpService::getFlag(null, $loc->country) }} {{ $loc->city }}, {{ $loc->country }}
+                        </td>
+                        <td class="px-6 py-3 text-right font-bold text-gray-900 dark:text-white">{{ number_format($loc->total) }}</td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="2" class="px-6 py-4 text-center text-gray-500">No location data recorded yet.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Recent Visitor IPs -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden mt-6">
+        <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex justify-between items-center">
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Recent Visitor IPs</h3>
+            <a href="{{ route('admin.analytics.index') }}" class="text-xs text-primary font-semibold hover:underline">Live Tracking</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm text-gray-600 dark:text-gray-400">
+                <thead class="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+                    <tr>
+                        <th class="px-6 py-3 font-medium">IP Address</th>
+                        <th class="px-6 py-3 font-medium">Location</th>
+                        <th class="px-6 py-3 font-medium">Device / OS</th>
+                        <th class="px-6 py-3 font-medium text-right">Last Seen</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                    @forelse($recentVisitorIps as $v)
+                    <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                        <td class="px-6 py-3 font-mono font-bold text-gray-900 dark:text-white">{{ $v->ip_address ?: 'Unknown' }}</td>
+                        <td class="px-6 py-3">{{ \App\Services\GeoIpService::getFlag(null, $v->country) }} {{ trim(($v->city ? $v->city . ', ' : '') . ($v->country ?: 'Unknown'), ', ') }}</td>
+                        <td class="px-6 py-3">{{ ucfirst($v->device ?: 'Desktop') }} · {{ $v->browser ?: 'Browser' }} ({{ $v->os ?: 'OS' }})</td>
+                        <td class="px-6 py-3 text-right text-xs">{{ $v->last_seen_at ? $v->last_seen_at->diffForHumans() : '-' }}</td>
+                    </tr>
+                    @empty
+                    <tr>
+                        <td colspan="4" class="px-6 py-4 text-center text-gray-500">No visitor IPs recorded yet.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
