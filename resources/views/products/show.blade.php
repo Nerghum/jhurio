@@ -1153,6 +1153,9 @@
             },
 
             isOptionAvailable(optionName, value) {
+                if (!this.variations || this.variations.length === 0) {
+                    return true;
+                }
                 // Find if there is ANY variation that has `value` for `optionName`
                 // AND matches all OTHER currently selected options, AND has stock > 0
                 let match = this.variations.find(v => {
