@@ -10,6 +10,7 @@ use App\Models\HomepageSection;
 use App\Models\Media;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariation;
 use App\Models\Review;
 use App\Models\Setting;
 use App\Models\Tag;
@@ -25,6 +26,7 @@ class CliController extends Controller
 {
     protected array $allowedModels = [
         'Product' => Product::class,
+        'ProductVariation' => ProductVariation::class,
         'Category' => Category::class,
         'Tag' => Tag::class,
         'Order' => Order::class,

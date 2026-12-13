@@ -188,6 +188,13 @@ class ProductController extends Controller
             'thumbnail_media_id' => 'nullable|exists:media,id',
             'bundle_settings' => 'nullable|array',
             'options' => 'nullable|array',
+            'variations' => 'nullable|array',
+            'variations.*.name' => 'nullable|string|max:255',
+            'variations.*.options' => 'required|array',
+            'variations.*.price' => 'nullable|numeric|min:0',
+            'variations.*.purchase_price' => 'nullable|numeric|min:0',
+            'variations.*.stock_quantity' => 'nullable|integer|min:0',
+            'variations.*.media_id' => 'nullable|exists:media,id',
         ]);
 
         $slug = ! empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
@@ -311,6 +318,13 @@ class ProductController extends Controller
             'thumbnail_media_id' => 'nullable|exists:media,id',
             'bundle_settings' => 'nullable|array',
             'options' => 'nullable|array',
+            'variations' => 'nullable|array',
+            'variations.*.name' => 'nullable|string|max:255',
+            'variations.*.options' => 'required|array',
+            'variations.*.price' => 'nullable|numeric|min:0',
+            'variations.*.purchase_price' => 'nullable|numeric|min:0',
+            'variations.*.stock_quantity' => 'nullable|integer|min:0',
+            'variations.*.media_id' => 'nullable|exists:media,id',
         ]);
 
         $updateData = array_filter([
@@ -367,9 +381,25 @@ class ProductController extends Controller
             $this->processProductImages($product, $validated['image_urls']);
         }
 
+        if (isset($validated['variations'])) {
+            $product->variations()->delete();
+            foreach ($validated['variations'] as $var) {
+                $varOptions = $var['options'];
+                $varName = $var['name'] ?? implode(' / ', array_values($varOptions));
+                $product->variations()->create([
+                    'name' => $varName,
+                    'options' => $varOptions,
+                    'price' => $var['price'] ?? $product->price,
+                    'purchase_price' => $var['purchase_price'] ?? $product->purchase_price,
+                    'stock_quantity' => $var['stock_quantity'] ?? 50,
+                    'media_id' => $var['media_id'] ?? null,
+                ]);
+            }
+        }
+
         return response()->json([
             'message' => 'Product updated successfully',
-            'product' => $product->fresh()->load('categories', 'tags', 'thumbnail', 'gallery'),
+            'product' => $product->fresh()->load('categories', 'tags', 'thumbnail', 'gallery', 'variations'),
         ]);
     }
 
